@@ -1,0 +1,116 @@
+{
+  "qwen25_layers": {
+    "1": {
+      "dpp_minmax": {
+        "chartqa": 54.8,
+        "docvqa": 55.80158966727828,
+        "vqav2_pairs": 54.8
+      },
+      "mmr_minmax_a50": {
+        "chartqa": 52.76,
+        "docvqa": 56.40356712848351,
+        "vqav2_pairs": 60.6
+      },
+      "dpp_midrank": {
+        "chartqa": 56.48,
+        "docvqa": 61.20115726359674,
+        "vqav2_pairs": 61.4
+      },
+      "mmr_midrank_a50": {
+        "chartqa": 56.52,
+        "docvqa": 62.31020784639591,
+        "vqav2_pairs": 60.65
+      }
+    },
+    "3": {
+      "dpp_minmax": {
+        "chartqa": 44.36,
+        "docvqa": 54.7891417434644,
+        "vqav2_pairs": 61.15
+      },
+      "mmr_minmax_a50": {
+        "chartqa": 50.6,
+        "docvqa": 52.9422830068236,
+        "vqav2_pairs": 62.05
+      },
+      "dpp_midrank": {
+        "chartqa": 52.08,
+        "docvqa": 61.64402125943021,
+        "vqav2_pairs": 66.4
+      },
+      "mmr_midrank_a50": {
+        "chartqa": 50.36,
+        "docvqa": 60.502121144054556,
+        "vqav2_pairs": 64.6
+      }
+    },
+    "4": {
+      "dpp_minmax": {
+        "chartqa": 43.32,
+        "docvqa": 61.30018249103066,
+        "vqav2_pairs": 61.3
+      },
+      "mmr_minmax_a50": {
+        "chartqa": 51.56,
+        "docvqa": 55.225322298775886,
+        "vqav2_pairs": 61.9
+      },
+      "dpp_midrank": {
+        "chartqa": 52.8,
+        "docvqa": 65.59239251643778,
+        "vqav2_pairs": 67.05
+      },
+      "mmr_midrank_a50": {
+        "chartqa": 51.0,
+        "docvqa": 65.26427140045705,
+        "vqav2_pairs": 64.95
+      }
+    }
+  },
+  "score_sources": {
+    "fastv": {
+      "dpp_minmax": {
+        "chartqa": 52.84,
+        "docvqa": 50.06,
+        "vqav2_pairs": 54.8
+      },
+      "mmr_minmax_a50": {
+        "chartqa": 49.8,
+        "docvqa": 52.03,
+        "vqav2_pairs": 58.5
+      },
+      "dpp_midrank": {
+        "chartqa": 56.0,
+        "docvqa": 62.09,
+        "vqav2_pairs": 61.9
+      },
+      "mmr_midrank_a50": {
+        "chartqa": 56.48,
+        "docvqa": 61.41,
+        "vqav2_pairs": 60.9
+      }
+    },
+    "hawk": {
+      "dpp_minmax": {
+        "chartqa": 54.92,
+        "docvqa": 62.08066887662071,
+        "vqav2_pairs": 62.7
+      },
+      "mmr_minmax_a50": {
+        "chartqa": 55.84,
+        "docvqa": 64.08750372640047,
+        "vqav2_pairs": 63.14999999999999
+      },
+      "dpp_midrank": {
+        "chartqa": 54.44,
+        "docvqa": 62.342629550492404,
+        "vqav2_pairs": 62.150000000000006
+      },
+      "mmr_midrank_a50": {
+        "chartqa": 56.84,
+        "docvqa": 66.46727507433383,
+        "vqav2_pairs": 62.150000000000006
+      }
+    }
+  }
+}

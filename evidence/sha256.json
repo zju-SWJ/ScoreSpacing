@@ -1,0 +1,8 @@
+{
+  "chartqa.json": "32ddf74c51e07d652eba6ddab5a24d5b4439d1c0784b7e66b1ce6e88a9cf305f",
+  "docvqa.json": "2fa25c89ec160cb2438f253e7c57d2c67391eaaa381350b4a872f164081b1746",
+  "vqav2_pairs.json": "c054b2e5f454ea7fb67804cda00140ab71eea1b5ab4260d11b0dce879dc84f71",
+  "additional_benchmarks.json": "f0cd8a7363945cdf0b0f13fa8169cbe0fbde9fa397f79290ba1b4e791ab22b5d",
+  "ablations.json": "f6330775b06a4b59a044bc189bb65f370c1d224c578f3721dc5bc0549931b5b0",
+  "image_clusters.json": "d668a793450d91c47a563503751223bdf5bdbd7013fc491dd3ba65e8ed577413"
+}

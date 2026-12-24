@@ -1,0 +1,12 @@
+torch>=2.8.0
+torchvision>=0.23.0
+transformers>=5.26.0
+huggingface-hub>=0.30.0
+accelerate>=1.2.0
+xgrammar>=0.1.0
+tiktoken>=0.7.0
+numpy>=1.26.0
+pillow>=10.0.0
+tqdm>=4.66.0
+datasets>=2.18.0
+pyarrow>=14.0.0

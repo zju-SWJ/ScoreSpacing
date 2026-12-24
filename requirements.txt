@@ -1,0 +1,2 @@
+# Default Qwen2.5-VL stack. For other backbones, install requirements-modern.txt or requirements-qwen4.txt.
+-r requirements-qwen25.txt
