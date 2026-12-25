@@ -183,6 +183,27 @@ def test_selectors():
     assert extract_query_rows(*args,trim_whitespace=False) == [0,1]
 
 
+def test_cache_kwarg_compat():
+    from scorespacing.backbones.hooks import _cache_kwarg_name, _make_output_with_past
+    from transformers import DynamicCache
+
+    def f_new(hidden_states, cache=None, **kwargs):
+        return cache
+
+    def f_mid(hidden_states, past_key_values=None, **kwargs):
+        return past_key_values
+
+    def f_old(hidden_states, past_key_value=None, **kwargs):
+        return past_key_value
+
+    assert _cache_kwarg_name(f_new) == "cache"
+    assert _cache_kwarg_name(f_mid) == "past_key_values"
+    assert _cache_kwarg_name(f_old) == "past_key_value"
+    dc = DynamicCache()
+    out = _make_output_with_past(torch.zeros(1, 2, 4), dc)
+    assert out.past_key_values is dc
+
+
 if __name__ == "__main__":
     test_protocol()
     test_replacement()
@@ -192,4 +213,5 @@ if __name__ == "__main__":
     test_retained_indices()
     test_first_disagreement()
     test_selectors()
+    test_cache_kwarg_compat()
     print("Spacing checks passed")

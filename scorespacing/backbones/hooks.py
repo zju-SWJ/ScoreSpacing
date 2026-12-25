@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from functools import wraps
+import inspect
 import math
 import time
 
@@ -31,6 +32,24 @@ from .common import (
 
 IMAGENET_MEAN = (0.485, 0.456, 0.406)
 IMAGENET_STD = (0.229, 0.224, 0.225)
+_DROP_FWD_KWARGS = frozenset({"cache_position", "cache", "past_key_values", "past_key_value"})
+
+
+def _cache_kwarg_name(fn, default: str = "past_key_values") -> str:
+    """Return the KV-cache keyword accepted by ``fn`` across Transformers 4.51--5.27+."""
+    try:
+        params = inspect.signature(fn).parameters
+    except (TypeError, ValueError):
+        return default
+    for name in ("cache", "past_key_values", "past_key_value"):
+        if name in params:
+            return name
+    return default
+
+
+def _make_output_with_past(last_hidden_state, past_key_values):
+    key = _cache_kwarg_name(BaseModelOutputWithPast.__init__, default="past_key_values")
+    return BaseModelOutputWithPast(last_hidden_state=last_hidden_state, **{key: past_key_values})
 
 
 def _internvl_build_transform(input_size: int = 448):
@@ -340,6 +359,7 @@ class Qwen25VLPruner(_BasePruner):
         llm = self.model.model
         orig_forward = llm.forward
         mrope_section = list(self.model.config.rope_scaling["mrope_section"])
+        orig_cache_key = _cache_kwarg_name(orig_forward, default="past_key_values")
 
         @wraps(orig_forward)
         def wrapped_forward(
@@ -347,10 +367,13 @@ class Qwen25VLPruner(_BasePruner):
             attention_mask=None,
             position_ids=None,
             past_key_values=None,
+            cache=None,
             inputs_embeds=None,
             use_cache=None,
             **kwargs,
         ):
+            if past_key_values is None and cache is not None:
+                past_key_values = cache
             layout = self.active_layout
             pruned_meta = getattr(past_key_values, "_visual_pruning", None)
             if (layout is None and pruned_meta is None) or self.cfg.method == "full" or self.cfg.keep_ratio >= 1.0:
@@ -358,9 +381,9 @@ class Qwen25VLPruner(_BasePruner):
                     input_ids=input_ids,
                     attention_mask=attention_mask,
                     position_ids=position_ids,
-                    past_key_values=past_key_values,
                     inputs_embeds=inputs_embeds,
                     use_cache=use_cache,
+                    **{orig_cache_key: past_key_values},
                     **kwargs,
                 )
 
@@ -385,7 +408,7 @@ class Qwen25VLPruner(_BasePruner):
                 if rope_deltas is not None:
                     position_ids = position_ids + rope_deltas.to(device=inputs_embeds.device, dtype=torch.long).view(1, 1, 1)
 
-            fwd_kwargs = {k: v for k, v in kwargs.items() if k != "cache_position"}
+            fwd_kwargs = {k: v for k, v in kwargs.items() if k not in _DROP_FWD_KWARGS}
             hidden_states = inputs_embeds
             position_embeddings = llm.rotary_emb(hidden_states, position_ids)
             fastv_scores = None
@@ -479,19 +502,20 @@ class Qwen25VLPruner(_BasePruner):
                     else 0
                 )
                 layer_mask = _append_causal_mask(past_len_layer, hidden_states.shape[1]) if past_len_layer > 0 else None
+                layer_cache_key = _cache_kwarg_name(decoder_layer.forward, default="past_key_value")
                 layer_out = decoder_layer(
                     hidden_states,
                     attention_mask=layer_mask,
                     position_ids=position_ids,
-                    past_key_value=past_key_values,
                     use_cache=use_cache,
                     position_embeddings=position_embeddings,
+                    **{layer_cache_key: past_key_values},
                     **fwd_kwargs,
                 )
                 hidden_states = layer_out[0] if isinstance(layer_out, tuple) else layer_out
 
             hidden_states = llm.norm(hidden_states)
-            return BaseModelOutputWithPast(last_hidden_state=hidden_states, past_key_values=past_key_values)
+            return _make_output_with_past(hidden_states, past_key_values)
 
         llm.forward = wrapped_forward
 
@@ -521,6 +545,7 @@ class Qwen3VLPruner(_BasePruner):
 
         llm = self.model.model.language_model
         orig_forward = llm.forward
+        orig_cache_key = _cache_kwarg_name(orig_forward, default="past_key_values")
 
         @wraps(orig_forward)
         def wrapped_forward(
@@ -528,12 +553,15 @@ class Qwen3VLPruner(_BasePruner):
             attention_mask=None,
             position_ids=None,
             past_key_values=None,
+            cache=None,
             inputs_embeds=None,
             use_cache=None,
             visual_pos_masks=None,
             deepstack_visual_embeds=None,
             **kwargs,
         ):
+            if past_key_values is None and cache is not None:
+                past_key_values = cache
             layout = self.active_layout
             pruned_meta = getattr(past_key_values, "_visual_pruning", None)
             if (layout is None and pruned_meta is None) or self.cfg.method == "full" or self.cfg.keep_ratio >= 1.0:
@@ -541,11 +569,11 @@ class Qwen3VLPruner(_BasePruner):
                     input_ids=input_ids,
                     attention_mask=attention_mask,
                     position_ids=position_ids,
-                    past_key_values=past_key_values,
                     inputs_embeds=inputs_embeds,
                     use_cache=use_cache,
                     visual_pos_masks=visual_pos_masks,
                     deepstack_visual_embeds=deepstack_visual_embeds,
+                    **{orig_cache_key: past_key_values},
                     **kwargs,
                 )
 
@@ -566,7 +594,7 @@ class Qwen3VLPruner(_BasePruner):
 
             text_position_ids = position_ids[0] if (position_ids.ndim == 3 and position_ids.shape[0] == 4) else None
             mrope_pos = position_ids[1:] if text_position_ids is not None else position_ids
-            fwd_kwargs = {k: v for k, v in kwargs.items() if k != "cache_position"}
+            fwd_kwargs = {k: v for k, v in kwargs.items() if k not in _DROP_FWD_KWARGS}
 
             hidden_states = inputs_embeds
             position_embeddings = llm.rotary_emb(hidden_states, mrope_pos)
@@ -644,19 +672,20 @@ class Qwen3VLPruner(_BasePruner):
                             if rd is not None:
                                 past_key_values._visual_rope_deltas = rd.detach().clone()
 
+                layer_cache_key = _cache_kwarg_name(decoder_layer.forward, default="past_key_values")
                 hidden_states = decoder_layer(
                     hidden_states,
                     attention_mask=None,
                     position_ids=text_position_ids,
-                    past_key_values=past_key_values,
                     position_embeddings=position_embeddings,
+                    **{layer_cache_key: past_key_values},
                     **fwd_kwargs,
                 )
                 if deepstack_visual_embeds is not None and layer_idx < len(deepstack_visual_embeds):
                     hidden_states = llm._deepstack_process(hidden_states, visual_pos_masks, deepstack_visual_embeds[layer_idx])
 
             hidden_states = llm.norm(hidden_states)
-            return BaseModelOutputWithPast(last_hidden_state=hidden_states, past_key_values=past_key_values)
+            return _make_output_with_past(hidden_states, past_key_values)
 
         llm.forward = wrapped_forward
 
@@ -687,16 +716,21 @@ class InternVL35Pruner(_BasePruner):
         llm = self.model.language_model.model
         orig_forward = llm.forward
 
+        orig_cache_key = _cache_kwarg_name(orig_forward, default="past_key_values")
+
         @wraps(orig_forward)
         def wrapped_forward(
             input_ids=None,
             attention_mask=None,
             position_ids=None,
             past_key_values=None,
+            cache=None,
             inputs_embeds=None,
             use_cache=None,
             **kwargs,
         ):
+            if past_key_values is None and cache is not None:
+                past_key_values = cache
             layout = self.active_layout
             pruned_meta = getattr(past_key_values, "_visual_pruning", None)
             if (layout is None and pruned_meta is None) or self.cfg.method == "full" or self.cfg.keep_ratio >= 1.0:
@@ -704,9 +738,9 @@ class InternVL35Pruner(_BasePruner):
                     input_ids=input_ids,
                     attention_mask=attention_mask,
                     position_ids=position_ids,
-                    past_key_values=past_key_values,
                     inputs_embeds=inputs_embeds,
                     use_cache=use_cache,
+                    **{orig_cache_key: past_key_values},
                     **kwargs,
                 )
 
@@ -726,7 +760,7 @@ class InternVL35Pruner(_BasePruner):
                 logical_pos = past_key_values.get_seq_length(0) + pruned_meta[1]
                 position_ids = torch.full((1, 1), logical_pos, device=inputs_embeds.device, dtype=torch.long)
 
-            fwd_kwargs = {k: v for k, v in kwargs.items() if k != "cache_position"}
+            fwd_kwargs = {k: v for k, v in kwargs.items() if k not in _DROP_FWD_KWARGS}
             hidden_states = inputs_embeds
             position_embeddings = llm.rotary_emb(hidden_states, position_ids)
             fastv_scores = None
@@ -808,17 +842,18 @@ class InternVL35Pruner(_BasePruner):
                             if rd is not None:
                                 past_key_values._visual_rope_deltas = rd.detach().clone()
 
+                layer_cache_key = _cache_kwarg_name(decoder_layer.forward, default="past_key_values")
                 hidden_states = decoder_layer(
                     hidden_states,
                     attention_mask=None,
                     position_ids=position_ids,
-                    past_key_values=past_key_values,
                     position_embeddings=position_embeddings,
+                    **{layer_cache_key: past_key_values},
                     **fwd_kwargs,
                 )
 
             hidden_states = llm.norm(hidden_states)
-            return BaseModelOutputWithPast(last_hidden_state=hidden_states, past_key_values=past_key_values)
+            return _make_output_with_past(hidden_states, past_key_values)
 
         llm.forward = wrapped_forward
 
@@ -848,6 +883,7 @@ class LLaVANeXTPruner(_BasePruner):
 
         llm = self.model.model.language_model
         orig_forward = llm.forward
+        orig_cache_key = _cache_kwarg_name(orig_forward, default="past_key_values")
 
         @wraps(orig_forward)
         def wrapped_forward(
@@ -855,10 +891,13 @@ class LLaVANeXTPruner(_BasePruner):
             attention_mask=None,
             position_ids=None,
             past_key_values=None,
+            cache=None,
             inputs_embeds=None,
             use_cache=None,
             **kwargs,
         ):
+            if past_key_values is None and cache is not None:
+                past_key_values = cache
             layout = self.active_layout
             pruned_meta = getattr(past_key_values, "_visual_pruning", None)
             if (layout is None and pruned_meta is None) or self.cfg.method == "full" or self.cfg.keep_ratio >= 1.0:
@@ -866,9 +905,9 @@ class LLaVANeXTPruner(_BasePruner):
                     input_ids=input_ids,
                     attention_mask=attention_mask,
                     position_ids=position_ids,
-                    past_key_values=past_key_values,
                     inputs_embeds=inputs_embeds,
                     use_cache=use_cache,
+                    **{orig_cache_key: past_key_values},
                     **kwargs,
                 )
 
@@ -888,7 +927,7 @@ class LLaVANeXTPruner(_BasePruner):
             elif position_ids is None:
                 position_ids = torch.arange(q_len, device=inputs_embeds.device, dtype=torch.long).unsqueeze(0)
 
-            fwd_kwargs = {k: v for k, v in kwargs.items() if k != "cache_position"}
+            fwd_kwargs = {k: v for k, v in kwargs.items() if k not in _DROP_FWD_KWARGS}
             hidden_states = inputs_embeds
             position_embeddings = llm.rotary_emb(hidden_states, position_ids=position_ids)
             fastv_scores = None
@@ -960,20 +999,19 @@ class LLaVANeXTPruner(_BasePruner):
                             if rd is not None:
                                 past_key_values._visual_rope_deltas = rd.detach().clone()
 
+                layer_cache_key = _cache_kwarg_name(decoder_layer.forward, default="past_key_values")
                 hidden_states = decoder_layer(
                     hidden_states,
                     attention_mask=None,
                     position_embeddings=position_embeddings,
                     position_ids=position_ids,
-                    past_key_values=past_key_values,
                     use_cache=use_cache,
+                    **{layer_cache_key: past_key_values},
                     **fwd_kwargs,
                 )
 
             hidden_states = llm.norm(hidden_states)
-            return BaseModelOutputWithPast(
-                last_hidden_state=hidden_states, past_key_values=past_key_values if use_cache else None
-            )
+            return _make_output_with_past(hidden_states, past_key_values if use_cache else None)
 
         llm.forward = wrapped_forward
 
